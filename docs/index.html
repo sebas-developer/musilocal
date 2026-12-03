@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>musilocal · a pixel-art music player for your terminal</title>
+<meta name="description" content="A mouse-driven, pixel-art music player for the terminal. Your local files, playlists, queue and a full-screen now playing view. macOS, Linux and Windows.">
+<meta property="og:title" content="musilocal">
+<meta property="og:description" content="A mouse-driven, pixel-art music player for your terminal.">
+<meta property="og:image" content="https://sebas-developer.github.io/musilocal/assets/full.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'><rect width='8' height='8' fill='black'/><path fill='%23d69b71' d='M3 1h4v1H4v4H1V4h2z'/></svg>">
+<style>
+  :root {
+    --accent: #d69b71;
+    --text: #ededed;
+    --dim: #8c8c8c;
+    --faint: #4c4c4c;
+    --border: #2e2e2e;
+    --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #000; color: var(--text); font: 13px/1.5 var(--mono); }
+  body { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); height: 100dvh; padding: 18px 28px 22px; gap: 16px; position: relative; }
+
+  /* Backdrop: the current shot, huge, blurred, slowly turning (like the app's full-screen view) */
+  .backdrop { position: fixed; inset: -40vmax; z-index: -1; pointer-events: none; }
+  .backdrop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(70px) saturate(1.3) brightness(.48); opacity: 0; transition: opacity 1.2s ease; animation: spin 140s linear infinite; }
+  .backdrop img.on { opacity: 1; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  header, footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .tag { background: var(--accent); color: #000; font-weight: 700; padding: 0 6px; transition: background .8s; }
+  .brand { display: flex; align-items: baseline; gap: 14px; }
+  .brand h1 { font-size: 13px; font-weight: 700; }
+  .brand p { color: var(--dim); }
+  a { color: var(--dim); text-decoration: none; }
+  a:hover { color: var(--text); }
+  .links { display: flex; gap: 18px; }
+
+  /* Showcase: a bordered terminal frame, like the app's panels */
+  main { min-height: 0; display: grid; place-items: center; container-type: size; }
+  .frame { position: relative; border: 1px solid var(--border); background: #000; aspect-ratio: 2880 / 1710; width: min(100cqw, calc(100cqh * 2880 / 1710 - 20px)); box-shadow: 0 30px 120px -20px rgba(0,0,0,.9); }
+  .frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .9s ease; image-rendering: auto; }
+  .frame img.on { opacity: 1; }
+  .scenes { position: absolute; bottom: -11px; right: 14px; z-index: 2; display: flex; gap: 6px; }
+  .scenes button { font: inherit; border: 0; background: #000; color: var(--faint); padding: 0 6px; line-height: 20px; cursor: pointer; border: 1px solid var(--border); }
+  .scenes button:hover { color: var(--text); }
+  .scenes button.on { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 700; }
+
+  /* Install */
+  footer { flex-wrap: wrap; align-items: flex-end; }
+  .install { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1 1 560px; max-width: 860px; }
+  .os { display: flex; gap: 2px; }
+  .os button { font: inherit; background: none; border: 1px solid transparent; border-bottom: 0; color: var(--dim); padding: 1px 10px; cursor: pointer; }
+  .os button:hover { color: var(--text); }
+  .os button.on { color: var(--text); border-color: var(--border); background: #070707; }
+  .cmd { display: flex; align-items: center; gap: 12px; border: 1px solid var(--border); background: rgba(7,7,7,.85); padding: 10px 12px; }
+  .cmd .p { color: var(--accent); user-select: none; transition: color .8s; }
+  .cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font: inherit; scrollbar-width: none; }
+  .cmd code::-webkit-scrollbar { display: none; }
+  .cmd button { font: inherit; background: none; border: 1px solid var(--border); color: var(--dim); padding: 0 8px; cursor: pointer; line-height: 20px; white-space: nowrap; }
+  .cmd button:hover { color: var(--text); border-color: var(--faint); }
+  .cmd button.done { color: #000; background: var(--accent); border-color: var(--accent); }
+  .note { color: var(--faint); }
+  .facts { color: var(--dim); text-align: right; line-height: 1.7; }
+  .facts b { color: var(--text); font-weight: 400; }
+
+  @media (max-width: 760px) {
+    body { padding: 14px; gap: 12px; }
+    .brand p, .facts { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .backdrop img { animation: none; }
+    .frame img, .backdrop img { transition: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"></div>
+
+  <header>
+    <div class="brand">
+      <h1><span class="tag">~/musilocal</span></h1>
+      <p>a pixel-art music player for your terminal</p>
+    </div>
+    <nav class="links">
+      <a href="https://github.com/sebas-developer/musilocal">github</a>
+      <a href="https://github.com/sebas-developer/musilocal/releases">releases</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="frame">
+      <div class="scenes" role="tablist" aria-label="Screens"></div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="install">
+      <div class="os" role="tablist" aria-label="Operating system">
+        <button data-os="mac">macOS</button>
+        <button data-os="linux">Linux</button>
+        <button data-os="win">Windows</button>
+      </div>
+      <div class="cmd">
+        <span class="p">$</span>
+        <code id="cmd"></code>
+        <button id="copy">copy</button>
+      </div>
+      <div class="note" id="note"></div>
+    </div>
+    <div class="facts">
+      <div><b>mouse-driven</b> · your local files · playlists · queue</div>
+      <div>covers in pixels · accent from the song · <b>MIT</b></div>
+    </div>
+  </footer>
+
+<script>
+  const scenes = [
+    { id: "full", label: "~/now-playing", name: "now playing", accent: "#d69b71", alt: "Full-screen now playing view with a pixelated cover, blurred backdrop and the playlist flowing on the right" },
+    { id: "playlist", label: "~/playlist", name: "playlist", accent: "#e08067", alt: "Playlist view with library sidebar, track table and now playing panel" },
+    { id: "home", label: "~/home", name: "home", accent: "#756fd8", alt: "Home view with playlists and recently added songs" },
+    { id: "queue", label: "~/queue", name: "queue", accent: "#5885ee", alt: "Queue panel and a right-click menu on a song" },
+  ]
+  const frame = document.querySelector(".frame"), tabs = document.querySelector(".scenes"), back = document.querySelector(".backdrop")
+  const imgs = scenes.map((s, i) => {
+    const img = new Image()
+    img.src = `assets/${s.id}.png`
+    img.alt = s.alt
+    img.decoding = "async"
+    if (i) img.loading = "lazy"
+    frame.insertBefore(img, tabs)
+    const b = new Image()
+    b.src = img.src
+    b.alt = ""
+    back.appendChild(b)
+    const btn = document.createElement("button")
+    btn.textContent = s.name
+    btn.onclick = () => { show(i); restart() }
+    tabs.appendChild(btn)
+    return { img, b, btn }
+  })
+  let cur = -1, timer
+  function show(i) {
+    if (i === cur) return
+    cur = i
+    imgs.forEach((x, k) => { x.img.classList.toggle("on", k === i); x.b.classList.toggle("on", k === i); x.btn.classList.toggle("on", k === i) })
+    document.documentElement.style.setProperty("--accent", scenes[i].accent)
+  }
+  function restart() { clearInterval(timer); timer = setInterval(() => show((cur + 1) % scenes.length), 5200) }
+  show(0); restart()
+
+  const repo = "https://raw.githubusercontent.com/sebas-developer/musilocal/main"
+  const os = {
+    mac: { cmd: `curl -fsSL ${repo}/install.sh | sh`, note: "Apple Silicon & Intel · media keys and Control Center built in · best in Ghostty or kitty" },
+    linux: { cmd: `curl -fsSL ${repo}/install.sh | sh`, note: "x64 & arm64 · uses mpv + ffmpeg (the script offers to install them)" },
+    win: { cmd: `irm ${repo}/install.ps1 | iex`, note: "PowerShell · installs mpv + ffmpeg with winget · Windows Terminal or WezTerm" },
+  }
+  const cmdEl = document.getElementById("cmd"), noteEl = document.getElementById("note"), copy = document.getElementById("copy")
+  const osBtns = document.querySelectorAll(".os button")
+  function pick(k) {
+    osBtns.forEach((b) => b.classList.toggle("on", b.dataset.os === k))
+    cmdEl.textContent = os[k].cmd
+    noteEl.textContent = os[k].note
+    document.querySelector(".cmd .p").textContent = k === "win" ? ">" : "$"
+  }
+  osBtns.forEach((b) => (b.onclick = () => pick(b.dataset.os)))
+  const ua = navigator.userAgent
+  pick(/Windows/.test(ua) ? "win" : /Mac/.test(ua) ? "mac" : /Linux|X11/.test(ua) ? "linux" : "mac")
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(cmdEl.textContent) } catch { const r = document.createRange(); r.selectNodeContents(cmdEl); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand("copy") }
+    copy.textContent = "copied"; copy.classList.add("done")
+    setTimeout(() => { copy.textContent = "copy"; copy.classList.remove("done") }, 1400)
+  }
+</script>
+</body>
+</html>

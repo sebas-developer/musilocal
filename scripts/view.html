@@ -1,0 +1,88 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: #07070c; }
+  canvas { display: block; }
+  @font-face { font-family: "SymNF"; src: url("/sym.ttf"); }
+  @font-face { font-family: "JBM"; src: url("/jbm.woff2"); font-weight: 400; }
+  @font-face { font-family: "JBM"; src: url("/jbm-bold.woff2"); font-weight: 700; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// Paints a captured terminal frame the way Ghostty/kitty draw it: block and box glyphs as exact rects.
+const S = Number(new URLSearchParams(location.search).get("scale") || 1)
+const CW = 9 * S, CH = 19 * S
+const scene = new URLSearchParams(location.search).get("s") || "home"
+Promise.all([document.fonts.load('14px SymNF', String.fromCodePoint(0xf040a)), document.fonts.load('14px JBM'), document.fonts.load('bold 14px JBM')]).then(() => fetch("/frames.json")).then(r => r.json()).then(all => {
+  const f = all[scene]
+  const cv = document.getElementById("c")
+  const dpr = S > 1 ? 1 : 2
+  cv.width = f.cols * CW * dpr; cv.height = f.rows * CH * dpr
+  cv.style.width = f.cols * CW + "px"; cv.style.height = f.rows * CH + "px"
+  const g = cv.getContext("2d")
+  g.scale(dpr, dpr)
+  g.textBaseline = "middle"
+  const css = c => `rgb(${c[0]},${c[1]},${c[2]})`
+  const lower = { "▁": 1/8, "▂": 2/8, "▃": 3/8, "▄": 4/8, "▅": 5/8, "▆": 6/8, "▇": 7/8, "█": 1 }
+  const quads = { "▗": [0,0,0,1], "▖": [0,0,1,0], "▝": [0,1,0,0], "▘": [1,0,0,0], "▛": [1,1,1,0] }
+  const later = []
+  f.lines.forEach((spans, y) => {
+    const cells = []
+    for (const [text, fg, bg, attr] of spans) for (const ch of Array.from(text)) cells.push([ch, fg, bg, attr])
+    let x = 0
+    cells.forEach(([ch, fg, bg, attr], i) => {
+      const px = x * CW, py = y * CH
+      const wide = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/u.test(ch)
+      const cw = wide ? 2 : 1
+      g.fillStyle = css(bg); g.fillRect(px, py, CW * cw, CH)
+      g.fillStyle = css(fg)
+      const cp = ch.codePointAt(0)
+      if (ch === " ") {}
+      else if (ch === "▀") g.fillRect(px, py, CW, CH / 2)
+      else if (lower[ch]) g.fillRect(px, py + CH * (1 - lower[ch]), CW, CH * lower[ch])
+      else if (quads[ch]) { const q = quads[ch]; [[0,0],[1,0],[0,1],[1,1]].forEach(([qx,qy],k)=>{ if(q[k]) g.fillRect(px+qx*CW/2, py+qy*CH/2, CW/2, CH/2) }) }
+      else if (cp >= 0x1fb00 && cp <= 0x1fb3b) {
+        let n = cp - 0x1fb00 + 1
+        if (n >= 21) n++
+        if (n >= 42) n++
+        for (let k = 0; k < 6; k++) if (n & (1 << k)) g.fillRect(px + (k % 2) * CW / 2, py + Math.floor(k / 2) * CH / 3, CW / 2 + 0.3, CH / 3 + 0.3)
+      }
+      else if (ch === "\ue0b6") { g.beginPath(); g.ellipse(px + CW, py + CH / 2, CW, CH / 2, 0, Math.PI / 2, Math.PI * 1.5); g.fill() }
+      else if (ch === "\ue0b4") { g.beginPath(); g.ellipse(px, py + CH / 2, CW, CH / 2, 0, -Math.PI / 2, Math.PI / 2); g.fill() }
+      else if (ch === "▌") g.fillRect(px, py, CW / 2, CH)
+      else if (ch === "▐") g.fillRect(px + CW / 2, py, CW / 2, CH)
+      else if (ch === "▔") g.fillRect(px, py, CW, CH / 8)
+      else if (ch === "▏") g.fillRect(px, py, Math.max(1.5, CW / 8), CH)
+      else if (ch === "━") g.fillRect(px, py + CH / 2 - 1.5 * S, CW, 3 * S)
+      else if (ch === "─") g.fillRect(px, py + CH / 2 - 0.5 * S, CW, 1 * S)
+      else if (cp >= 0xe000 && (cp < 0xf900 || cp >= 0xf0000)) {
+        // Nerd Font icon: up to two cells wide when followed by a space, like Ghostty.
+        const room = cells[i + 1]?.[0] === " " ? CW * 2 - 2 : CW
+        later.push(() => {
+          g.fillStyle = css(fg)
+          let size = 15 * S
+          g.font = `${size}px SymNF`
+          const w = g.measureText(ch).width
+          if (w > room) size = size * room / w
+          g.font = `${size}px SymNF`
+          g.fillText(ch, px + (room - Math.min(w, room)) / 2 * 0 + (room > CW ? 0 : 0), py + CH / 2 + 1)
+        })
+      }
+      else later.push(() => {
+        g.fillStyle = css(fg)
+        g.font = `${attr & 1 ? "bold " : ""}${14.5 * S}px JBM, Menlo, "Apple Symbols", monospace`
+        g.fillText(ch, px, py + CH / 2 + 1)
+      })
+      x += cw
+    })
+  })
+  later.forEach(fn => fn())
+  document.title = "ready"
+})
+</script>
+</body>
+</html>

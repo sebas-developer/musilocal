@@ -1,0 +1,30 @@
+{
+  "name": "musilocal",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@opentui/core": "^0.9.12"
+  },
+  "scripts": {
+    "start": "bun src/main.ts",
+    "build": "swiftc -O -o bin/musilocald native/musilocald.swift && bun build src/main.ts --compile --minify --outfile dist/musilocal && cp bin/musilocald dist/",
+    "install-app": "sh scripts/install-local.sh",
+    "test": "bun scripts/smoke.ts && bun scripts/backend-test.ts",
+    "samples": "bun scripts/make-samples.ts",
+    "release": "sh scripts/release.sh",
+    "preview": "bun scripts/preview.ts",
+    "screens": "bun scripts/screens.ts"
+  },
+  "description": "A mouse-driven, pixel-art music player for your terminal",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sebas-developer/musilocal"
+  }
+}

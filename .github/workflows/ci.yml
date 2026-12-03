@@ -1,0 +1,53 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install
+      - run: bunx tsc --noEmit -p .
+
+      - name: Install mpv + ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y mpv ffmpeg
+      - name: Install mpv + ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install -y mpv ffmpeg --no-progress
+      - name: Install ffmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+
+      - name: Build the macOS helper
+        if: runner.os == 'macOS'
+        run: mkdir -p bin && swiftc -O -o bin/musilocald native/musilocald.swift
+
+      - name: UI click tests
+        shell: bash
+        env:
+          MUSILOCAL_HOME: ${{ runner.temp }}/ml-home
+        run: |
+          bun scripts/make-samples.ts "$RUNNER_TEMP/samples"
+          bun scripts/smoke.ts
+          MUSILOCAL_ICONS=unicode bun scripts/smoke.ts
+
+      - name: Audio backend (mpv on Linux/Windows, native on macOS)
+        env:
+          MUSILOCAL_MPV_ARGS: --ao=null
+        run: bun scripts/backend-test.ts
+
+      - name: Audio backend via mpv on macOS too
+        if: runner.os == 'macOS'
+        env:
+          MUSILOCAL_BACKEND: mpv
+          MUSILOCAL_MPV_ARGS: --ao=null
+        run: brew install mpv && bun scripts/backend-test.ts
