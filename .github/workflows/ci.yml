@@ -19,7 +19,8 @@ jobs:
 
       - name: Install mpv + ffmpeg (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y mpv ffmpeg
+        timeout-minutes: 8
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mpv ffmpeg
       - name: Install mpv + ffmpeg (Windows)
         if: runner.os == 'Windows'
         run: choco install -y mpv ffmpeg --no-progress
