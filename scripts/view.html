@@ -21,10 +21,13 @@ Promise.all([document.fonts.load('14px SymNF', String.fromCodePoint(0xf040a)), d
   const f = all[scene]
   const cv = document.getElementById("c")
   const dpr = S > 1 ? 1 : 2
-  cv.width = f.cols * CW * dpr; cv.height = f.rows * CH * dpr
-  cv.style.width = f.cols * CW + "px"; cv.style.height = f.rows * CH + "px"
+  // Optional crop in cells: &crop=x,y,w,h
+  const [cx, cy, cw0, ch0] = (new URLSearchParams(location.search).get("crop") || `0,0,${f.cols},${f.rows}`).split(",").map(Number)
+  cv.width = cw0 * CW * dpr; cv.height = ch0 * CH * dpr
+  cv.style.width = cw0 * CW + "px"; cv.style.height = ch0 * CH + "px"
   const g = cv.getContext("2d")
   g.scale(dpr, dpr)
+  g.translate(-cx * CW, -cy * CH)
   g.textBaseline = "middle"
   const css = c => `rgb(${c[0]},${c[1]},${c[2]})`
   const lower = { "▁": 1/8, "▂": 2/8, "▃": 3/8, "▄": 4/8, "▅": 5/8, "▆": 6/8, "▇": 7/8, "█": 1 }
