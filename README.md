@@ -45,8 +45,8 @@ It looks best in a terminal that ships Nerd Font symbols: **Ghostty**, **kitty**
     <td><img src="docs/assets/home.png" alt="Home view"></td>
   </tr>
   <tr>
+    <td><img src="docs/assets/search.png" alt="Search"></td>
     <td><img src="docs/assets/queue.png" alt="Queue and right-click menu"></td>
-    <td><img src="docs/assets/full.png" alt="Full-screen now playing"></td>
   </tr>
 </table>
 

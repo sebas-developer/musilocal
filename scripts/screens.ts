@@ -64,6 +64,16 @@ const scenes: Record<string, Setup> = {
     ;(app as any).bgAngle = 0.9
     app.setFull(true)
   },
+  search: async (app) => {
+    const count = new Map<string, number>()
+    for (const t of lib.tracks.values()) if (/^[\x20-\x7e]{3,}$/.test(t.artist)) count.set(t.artist, (count.get(t.artist) ?? 0) + 1)
+    const artist = [...count].sort((a, b) => b[1] - a[1])[0]![0]
+    const p = bySize[0]!
+    play(p, await vivid(p, 20), 54)
+    app.panel = "now"
+    app.query = artist.split(" ")[0]!.toLowerCase()
+    ;(app as any).go({ kind: "search" })
+  },
   queue: async (app, s) => {
     const p = bySize[2] ?? bySize[0]!
     play(p, await vivid(p, 2), 40)

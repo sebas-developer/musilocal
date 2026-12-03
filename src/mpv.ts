@@ -19,10 +19,19 @@ export function findTool(name: "mpv" | "ffmpeg" | "ffprobe"): string | null {
   if (onPath || process.platform !== "win32") return onPath
   const exe = name + ".exe"
   const pf = process.env.ProgramFiles ?? "C:\\Program Files", local = process.env.LOCALAPPDATA ?? ""
-  const dirs = name === "mpv"
-    ? [join(pf, "mpv"), join(pf, "MPV Player"), join(local, "Programs", "mpv"), join(local, "Microsoft", "WinGet", "Links")]
-    : [join(local, "Microsoft", "WinGet", "Links"), join(pf, "ffmpeg", "bin"), "C:\\ffmpeg\\bin"]
+  const home = process.env.USERPROFILE ?? "", choco = join(process.env.ProgramData ?? "C:\\ProgramData", "chocolatey")
+  const pkg = name === "mpv" ? "mpv" : "ffmpeg", like = name === "mpv" ? "{mpv,MPV,Mpv}" : "{ffmpeg,FFmpeg,FFMPEG}"
+  const dirs = [
+    join(local, "Microsoft", "WinGet", "Links"), join(home, "scoop", "shims"), join(home, "scoop", "apps", pkg, "current"), join(choco, "bin"),
+    ...(name === "mpv" ? [join(pf, "mpv"), join(pf, "MPV Player"), join(local, "Programs", "mpv")] : [join(pf, "ffmpeg", "bin"), "C:\\ffmpeg\\bin"]),
+  ]
   for (const d of dirs) if (existsSync(join(d, exe))) return join(d, exe)
+  // Package folders with versioned names: chocolatey lib\<pkg>\tools, winget Packages\<id>_<hash>\...
+  const roots: [string, string][] = [[join(choco, "lib"), `*${like}*/tools/**/${exe}`], [join(local, "Microsoft", "WinGet", "Packages"), `*${like}*/**/${exe}`]]
+  for (const [root, pattern] of roots) {
+    if (!existsSync(root)) continue
+    for (const f of new Bun.Glob(pattern).scanSync({ cwd: root, onlyFiles: true, followSymlinks: false })) return join(root, f)
+  }
   return null
 }
 
